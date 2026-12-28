@@ -1,107 +1,41 @@
-# 4 Ristoranti - App SwiftUI
+# 4 Ristoranti
 
-Applicazione SwiftUI che visualizza le puntate di "4 Ristoranti" su mappa, in lista e in base alla distanza dalla posizione utente.
+Atlante web interattivo delle puntate e dei ristoranti di **4 Ristoranti** (2015–2026), con estetica editoriale ispirata a `boxoffice` (**Bricolage Grotesque**, **Newsreader**, **JetBrains Mono**), tema chiaro/scuro e sfumature atmosferiche dinamiche.
 
-![Screenshot mappa app](asset/screenshot-mappa-readme.png)
+## Funzionalità
 
-## Panoramica
-
-Il progetto usa un dataset JSON locale (`4ristoranti.json`) con informazioni su:
-
-- anno, stagione e puntata
-- location e tema
-- concorrenti, vincitore e titolare
-- coordinate geografiche (quando disponibili)
-
-L'app e composta da tre sezioni principali:
-
-- Mappa: visualizzazione delle location su MapKit
-- Lista: elenco puntate raggruppato per stagione con ricerca testuale
-- Vicino a me: top 5 location piu vicine alla posizione attuale
-
-## Funzionalita principali
-
-- Caricamento dati locale dal bundle tramite `DataService`
-- Modellazione episodio con parsing date e coordinate (`Episode`)
-- Mappa interattiva con marker raggruppati per coordinate condivise
-- Scheda dettaglio puntata con link di ricerca concorrenti
-- Ricerca testuale su location, vincitore, concorrenti e tema
-- Ordinamento stagioni dalla piu recente alla piu vecchia
-- Geolocalizzazione utente per suggerire i ristoranti piu vicini
+- **Atlante & Mappa**: mappa interattiva Leaflet (Esri Canvas Light / Dark Gray) con marker raggruppati per coordinate condivise, filtri Italia / Estero / Tutte, filtro rapido per stagione (`S01`–`S12`), cronaca editoriale automatica e classifica delle città più visitate.
+- **Archivio Episodi**: ricerca istantanea su location, vincitore, concorrenti, titolare, tema e categoria speciale; filtri per ambito (`Italia`, `Estero`, `Senza coord.`), ordinamento, raggruppamento per stagione ed esportazione CSV.
+- **Vicino a Me**: calcolo distanze (Haversine) con geolocalizzazione GPS oppure 8 città italiane di riferimento e mini-mappa con pin numerati `#1–#8`.
+- **Concierge Locale**: motore di suggerimento deterministico 100% client-side con cluster semantici gastronomici e prompt rapidi.
+- **Scheda dettaglio (drawer)**: vincitore in evidenza, concorrenti espandibili con link diretti a Google Maps, Apple Maps e ricerca web, deep-link `#ep=<id>` e scorciatoie da tastiera (`/` cerca, `Esc` chiudi).
 
 ## Stack tecnico
 
-- Swift
-- SwiftUI
-- MapKit
-- CoreLocation
-- Xcode project (`ristoranti.xcodeproj`)
-
-## Struttura del repository
-
-- `ristoranti/`: codice sorgente app SwiftUI
-- `ristoranti/4ristoranti.json`: dataset episodi (attualmente 130 episodi)
-- `geocoding.py`: script Python per arricchire i dati con latitudine/longitudine
-- `build_and_package.sh`: build release e generazione DMG
-- `build/`: output build locali (ignorabile in una pipeline CI)
-
-## Requisiti
-
-- macOS
-- Xcode con supporto SwiftUI
-
-Nota: il target del progetto e configurato per piattaforma macOS.
+- TypeScript (strict)
+- Vite
+- Vanilla CSS (variable fonts & tema chiaro/scuro)
+- Leaflet (Esri Canvas basemaps, nessuna API key richiesta)
 
 ## Avvio in locale
 
-1. Apri `ristoranti.xcodeproj` in Xcode.
-2. Seleziona schema `ristoranti`.
-3. Esegui il progetto.
+```bash
+npm install
+npm run dev      # sviluppo locale su http://localhost:5174
+npm run build    # typecheck + build statica in dist/
+npm run preview  # anteprima della build di produzione
+```
 
-## Permessi posizione
+## Struttura del repository
 
-La vista "Vicino a me" richiede il consenso alla localizzazione.
+- `index.html`: entry HTML, font e shell editoriale
+- `src/`: codice TypeScript, stili CSS e componenti (`mapView.ts`, `drawer.ts`, `episodes.ts`, `geo.ts`, `concierge.ts`)
+- `data/4ristoranti.json`: dataset episodi (attualmente 132 puntate, 12 stagioni, 527 ristoranti)
+- `geocoding.py`: script Python per arricchire le nuove location con latitudine/longitudine
+- `Programma_Televisivo_con_Stagioni_clean.csv`: sorgente tabellare storica
 
-Chiave configurata nel progetto:
+## Aggiornamento dati
 
-- `NSLocationWhenInUseUsageDescription`: "Usiamo la tua posizione per mostrarti i ristoranti vicini."
-
-## Packaging DMG
-
-E possibile creare un build release e un DMG con lo script incluso:
-
-1. Rendi eseguibile lo script (solo la prima volta):
-	`chmod +x build_and_package.sh`
-2. Esegui lo script:
-	`./build_and_package.sh`
-
-Output atteso:
-
-- app compilata in `build/DerivedData/.../Release/ristoranti.app`
-- installer in `build/4Ristoranti.dmg`
-
-## Rilevamento errori di build
-
-Per estrarre velocemente gli errori della compilazione in un report leggibile:
-
-1. Rendi eseguibile lo script (solo la prima volta):
-	`chmod +x detect_build_errors.sh`
-2. Esegui analisi build Release:
-	`./detect_build_errors.sh`
-3. Oppure analisi build Debug:
-	`./detect_build_errors.sh Debug`
-
-Lo script salva:
-
-- log completo in `build/logs/build_<CONFIG>_<timestamp>.log`
-- report errori in `build/logs/build_errors_<CONFIG>_<timestamp>.txt`
-
-## Pipeline dati
-
-Flusso consigliato:
-
-1. Parti dal dataset JSON base.
-2. Arricchisci con coordinate tramite `geocoding.py` e API OpenCage.
-3. Copia il JSON finale in `ristoranti/4ristoranti.json` (incluso nel bundle app).
-
-Lo script `geocoding.py` salva in modo incrementale, utile per dataset lunghi e limiti API.
+1. Aggiungi o modifica gli episodi in `data/4ristoranti.json`.
+2. Se mancano coordinate per nuove location, puoi arricchirle tramite `geocoding.py` (API OpenCage) o geocodifica manuale.
+3. Esegui `npm run build` per verificare i tipi e rigenerare il bundle statico.

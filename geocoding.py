@@ -71,5 +71,5 @@ def add_coordinates_to_json(input_file, output_file, api_key):
 if __name__ == "__main__":
     api_key = "XXX"
     input_file = "init_json.old"
-    output_file = "4ristoranti.json"
+    output_file = "data/4ristoranti.json"
     add_coordinates_to_json(input_file, output_file, api_key)

@@ -1818,5 +1818,33 @@
         "Titolare": "Marco",
         "Latitude": 45.0677551,
         "Longitude": 7.6824892
+    },
+    {
+        "Anno": "2026",
+        "Stagione": "12",
+        "Puntata": "1",
+        "Location": "Favignana",
+        "Tema": "Miglior ristorante di Favignana",
+        "Prima_visione": "20 dicembre 2026",
+        "Categoria speciale": "Polpette di tonno",
+        "Concorrenti": "Ristorante La Nassa, Trattoria La Pinnata - da Mamma Rina, Calabianca, Dispensa Sicana",
+        "Vincitore": "Ristorante La Nassa",
+        "Titolare": "Michele",
+        "Latitude": 37.9314018,
+        "Longitude": 12.3274291
+    },
+    {
+        "Anno": "2026",
+        "Stagione": "12",
+        "Puntata": "2",
+        "Location": "Maremma",
+        "Tema": "Miglior ristorante della Maremma selvaggia",
+        "Prima_visione": "27 dicembre 2026",
+        "Categoria speciale": "Cinghiale alla maremmana",
+        "Concorrenti": "Bio Agriturismo Il Gelsomino (Alberese), La Terra di Nello (Castiglione della Pescaia), Maremmeria - Ristoro Selvatico (Scarlino), La Sosta del Buttero (Castiglione della Pescaia)",
+        "Vincitore": "La Sosta del Buttero",
+        "Titolare": "Luca",
+        "Latitude": 42.6303496,
+        "Longitude": 11.1095079
     }
 ]

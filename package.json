@@ -1,0 +1,22 @@
+{
+  "name": "quattro-ristoranti-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Atlante editoriale interattivo delle puntate e dei ristoranti di 4 Ristoranti (2015–2026)",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "leaflet": "^1.9.4"
+  },
+  "devDependencies": {
+    "@types/leaflet": "^1.9.14",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.8.0",
+    "vite": "^6.0.11"
+  }
+}
