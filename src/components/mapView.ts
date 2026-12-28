@@ -1,11 +1,29 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import type { Episode, LocationGroup, MapScope, ThemeMode } from '../types/episode.ts';
+import type { ResolvedPlace } from '../types/places.ts';
 import { escapeHtml } from '../lib/episodes.ts';
+import type { NearestRestaurantItem } from '../lib/geo.ts';
+
+export interface MapRestaurantMarkerItem {
+  id: string;
+  episode: Episode;
+  place: ResolvedPlace | null;
+  name: string;
+  address: string;
+  lat: number;
+  lon: number;
+  isWinner: boolean;
+  isExact: boolean;
+  isApprox: boolean;
+  isAbroad: boolean;
+}
 
 const TILE_URLS: Record<ThemeMode, string> = {
-  light: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-  dark: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'
+  light:
+    'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+  dark:
+    'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'
 };
 
 const TILE_ATTR = 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ';
@@ -18,7 +36,7 @@ function createTileLayer(theme: ThemeMode): L.TileLayer {
   });
 }
 
-function makeAtlasIcon(group: LocationGroup, isActive: boolean): L.DivIcon {
+function makeAtlasGroupIcon(group: LocationGroup, isActive: boolean): L.DivIcon {
   const count = group.episodes.length;
   const multi = count > 1;
   const classes = ['atlas-pin'];
@@ -29,7 +47,7 @@ function makeAtlasIcon(group: LocationGroup, isActive: boolean): L.DivIcon {
   const label = escapeHtml(group.label);
   const html = multi
     ? `<span class="atlas-pin-dot"></span><span class="atlas-pin-label">${label} · ${count}</span>`
-    : `<span class="atlas-pin-dot"></span><span class="atlas-pin-tag">${label}</span>`;
+    : `<span class="atlas-pin-dot"></span>`;
 
   return L.divIcon({
     className: classes.join(' '),
@@ -39,14 +57,31 @@ function makeAtlasIcon(group: LocationGroup, isActive: boolean): L.DivIcon {
   });
 }
 
+function makeRestaurantIcon(item: MapRestaurantMarkerItem, isActive: boolean): L.DivIcon {
+  const classes = ['atlas-pin', 'atlas-pin--restaurant'];
+  if (item.isWinner) classes.push('atlas-pin--winner');
+  else classes.push('atlas-pin--competitor');
+  if (item.isAbroad) classes.push('atlas-pin--abroad');
+  if (!item.isExact && !item.isApprox) classes.push('atlas-pin--fallback');
+  else if (item.isApprox) classes.push('atlas-pin--approx');
+  if (isActive) classes.push('is-active');
+
+  const size = item.isWinner ? 14 : 10;
+  return L.divIcon({
+    className: classes.join(' '),
+    html: '<span class="atlas-pin-dot"></span>',
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2]
+  });
+}
+
 export class AtlasMapController {
   private map: L.Map;
   private tileLayer: L.TileLayer;
   private markersLayer: L.LayerGroup;
   private userLayer: L.LayerGroup;
-  private groups: LocationGroup[] = [];
+  private lastCoords: Array<{ lat: number; lon: number; isAbroad: boolean }> = [];
   private activeKey: string | null = null;
-  private onSelectGroup: (group: LocationGroup) => void = () => {};
 
   constructor(container: HTMLElement, theme: ThemeMode) {
     this.map = L.map(container, {
@@ -78,16 +113,16 @@ export class AtlasMapController {
     onSelectGroup: (group: LocationGroup) => void,
     activeKey: string | null = null
   ): void {
-    this.groups = groups;
-    this.onSelectGroup = onSelectGroup;
     this.activeKey = activeKey;
     this.markersLayer.clearLayers();
+    this.lastCoords = groups.map((g) => ({ lat: g.lat, lon: g.lon, isAbroad: g.isAbroad }));
 
     for (const group of groups) {
       const marker = L.marker([group.lat, group.lon], {
-        icon: makeAtlasIcon(group, group.key === this.activeKey),
+        icon: makeAtlasGroupIcon(group, group.key === this.activeKey),
         title: `${group.label} (${group.episodes.length})`,
-        zIndexOffset: group.episodes.length > 1 ? 300 + group.episodes.length * 10 : group.isAbroad ? 200 : 100
+        zIndexOffset:
+          group.episodes.length > 1 ? 300 + group.episodes.length * 10 : group.isAbroad ? 200 : 100
       });
 
       const latest = group.episodes[0];
@@ -105,7 +140,56 @@ export class AtlasMapController {
 
       marker.on('click', () => {
         this.activeKey = group.key;
-        this.onSelectGroup(group);
+        onSelectGroup(group);
+      });
+
+      marker.addTo(this.markersLayer);
+    }
+  }
+
+  public renderRestaurants(
+    items: MapRestaurantMarkerItem[],
+    onSelect: (item: MapRestaurantMarkerItem) => void,
+    activeId: string | null = null
+  ): void {
+    this.activeKey = activeId;
+    this.markersLayer.clearLayers();
+    this.lastCoords = items.map((item) => ({
+      lat: item.lat,
+      lon: item.lon,
+      isAbroad: item.isAbroad
+    }));
+
+    for (const item of items) {
+      const marker = L.marker([item.lat, item.lon], {
+        icon: makeRestaurantIcon(item, item.id === activeId),
+        title: item.name,
+        zIndexOffset: item.isWinner ? 320 : 140
+      });
+
+      const roleTag = item.isWinner ? '<em class="map-tip-role">VINCITORE</em>' : '';
+      const addrLine = item.address
+        ? `<span class="map-tip-addr">${escapeHtml(item.address)}</span>`
+        : '<span class="map-tip-addr">Coordinate tappa (indirizzo non verificato)</span>';
+
+      const tooltipHtml = `
+        <div class="map-tip">
+          <div class="map-tip-head"><strong>${escapeHtml(item.name)}</strong>${roleTag}</div>
+          ${addrLine}
+          <span>${escapeHtml(item.episode.code)} · ${escapeHtml(item.episode.location)}</span>
+        </div>
+      `;
+
+      marker.bindTooltip(tooltipHtml, {
+        direction: 'top',
+        offset: [0, -10],
+        className: 'editorial-tooltip',
+        opacity: 1
+      });
+
+      marker.on('click', () => {
+        this.activeKey = item.id;
+        onSelect(item);
       });
 
       marker.addTo(this.markersLayer);
@@ -114,10 +198,10 @@ export class AtlasMapController {
 
   public fitScope(scope: MapScope): void {
     if (scope === 'italy') {
-      const italyGroups = this.groups.filter((g) => !g.isAbroad);
-      if (italyGroups.length > 0 && italyGroups.length <= 14) {
-        const bounds = L.latLngBounds(italyGroups.map((g) => [g.lat, g.lon] as [number, number]));
-        this.map.fitBounds(bounds, { padding: [46, 46], maxZoom: 8, animate: true });
+      const italy = this.lastCoords.filter((c) => !c.isAbroad);
+      if (italy.length > 0 && italy.length <= 24) {
+        const bounds = L.latLngBounds(italy.map((c) => [c.lat, c.lon] as [number, number]));
+        this.map.fitBounds(bounds, { padding: [46, 46], maxZoom: 12, animate: true });
       } else {
         this.map.setView([41.95, 12.55], 6, { animate: true });
       }
@@ -125,25 +209,40 @@ export class AtlasMapController {
     }
 
     if (scope === 'abroad') {
-      const abroadGroups = this.groups.filter((g) => g.isAbroad);
-      if (abroadGroups.length > 0) {
-        const bounds = L.latLngBounds(abroadGroups.map((g) => [g.lat, g.lon] as [number, number]));
-        this.map.fitBounds(bounds, { padding: [52, 52], maxZoom: 5, animate: true });
+      const abroad = this.lastCoords.filter((c) => c.isAbroad);
+      if (abroad.length > 0) {
+        const bounds = L.latLngBounds(abroad.map((c) => [c.lat, c.lon] as [number, number]));
+        this.map.fitBounds(bounds, { padding: [52, 52], maxZoom: 6, animate: true });
       }
       return;
     }
 
-    if (this.groups.length > 0) {
-      const bounds = L.latLngBounds(this.groups.map((g) => [g.lat, g.lon] as [number, number]));
-      this.map.fitBounds(bounds, { padding: [42, 42], maxZoom: 8, animate: true });
+    if (this.lastCoords.length > 0) {
+      const bounds = L.latLngBounds(this.lastCoords.map((c) => [c.lat, c.lon] as [number, number]));
+      this.map.fitBounds(bounds, { padding: [42, 42], maxZoom: 12, animate: true });
     }
+  }
+
+  public focusPoint(lat: number, lon: number, zoom = 14): void {
+    this.map.flyTo([lat, lon], Math.max(this.map.getZoom(), zoom), { duration: 0.75 });
+  }
+
+  public focusPoints(coords: Array<[number, number]>): void {
+    if (coords.length === 0) return;
+    if (coords.length === 1) {
+      this.focusPoint(coords[0][0], coords[0][1], 14);
+      return;
+    }
+    this.map.fitBounds(L.latLngBounds(coords), {
+      padding: [64, 64],
+      maxZoom: 14,
+      animate: true
+    });
   }
 
   public focusEpisode(episode: Episode): void {
     if (!episode.hasCoords || episode.lat === null || episode.lon === null) return;
-    this.map.flyTo([episode.lat, episode.lon], Math.max(this.map.getZoom(), 9), {
-      duration: 0.75
-    });
+    this.focusPoint(episode.lat, episode.lon, 10);
   }
 
   public showUserLocation(lat: number, lon: number): void {
@@ -159,7 +258,7 @@ export class AtlasMapController {
       .addTo(this.userLayer);
 
     L.circle([lat, lon], {
-      radius: 25000,
+      radius: 15000,
       weight: 1,
       color: '#0e6280',
       opacity: 0.35,
@@ -167,7 +266,7 @@ export class AtlasMapController {
       fillOpacity: 0.08
     }).addTo(this.userLayer);
 
-    this.map.flyTo([lat, lon], 8, { duration: 0.8 });
+    this.map.flyTo([lat, lon], 10, { duration: 0.8 });
   }
 
   public invalidateSize(): void {
@@ -207,8 +306,8 @@ export class NearestMapController {
 
   public renderNearest(
     origin: { label: string; lat: number; lon: number },
-    items: Array<{ episode: Episode; distanceKm: number }>,
-    onSelectEpisode: (ep: Episode) => void
+    items: NearestRestaurantItem[],
+    onSelectItem: (item: NearestRestaurantItem) => void
   ): void {
     this.markersLayer.clearLayers();
     const boundsCoords: Array<[number, number]> = [[origin.lat, origin.lon]];
@@ -227,29 +326,28 @@ export class NearestMapController {
       })
       .addTo(this.markersLayer);
 
-    items.forEach(({ episode, distanceKm }, index) => {
-      if (episode.lat === null || episode.lon === null) return;
-      boundsCoords.push([episode.lat, episode.lon]);
+    items.forEach((item, index) => {
+      boundsCoords.push([item.lat, item.lon]);
 
       const rankIcon = L.divIcon({
-        className: 'nearest-rank-pin',
+        className: `nearest-rank-pin ${item.isWinner ? 'is-winner' : ''}`,
         html: `<span>${index + 1}</span>`,
         iconSize: [26, 26],
         iconAnchor: [13, 13]
       });
 
-      const marker = L.marker([episode.lat, episode.lon], {
+      const marker = L.marker([item.lat, item.lon], {
         icon: rankIcon,
         zIndexOffset: 300 - index * 10
       });
 
       const distLabel =
-        distanceKm < 1
-          ? `${Math.round(distanceKm * 1000)} m`
-          : `${distanceKm.toFixed(distanceKm < 10 ? 1 : 0).replace('.', ',')} km`;
+        item.distanceKm < 1
+          ? `${Math.round(item.distanceKm * 1000)} m`
+          : `${item.distanceKm.toFixed(item.distanceKm < 10 ? 1 : 0).replace('.', ',')} km`;
 
       marker.bindTooltip(
-        `<div class="map-tip"><strong>#${index + 1} ${escapeHtml(episode.location)}</strong><span>${escapeHtml(distLabel)} · ${escapeHtml(episode.winner)}</span></div>`,
+        `<div class="map-tip"><strong>#${index + 1} ${escapeHtml(item.displayName)}</strong><span class="map-tip-addr">${escapeHtml(item.subtitle)}</span><span>${escapeHtml(distLabel)} · ${escapeHtml(item.episode.code)}</span></div>`,
         {
           className: 'editorial-tooltip',
           direction: 'top',
@@ -258,18 +356,18 @@ export class NearestMapController {
         }
       );
 
-      marker.on('click', () => onSelectEpisode(episode));
+      marker.on('click', () => onSelectItem(item));
       marker.addTo(this.markersLayer);
     });
 
     if (boundsCoords.length > 1) {
       this.map.fitBounds(L.latLngBounds(boundsCoords), {
         padding: [42, 42],
-        maxZoom: 12,
+        maxZoom: 13,
         animate: true
       });
     } else {
-      this.map.setView([origin.lat, origin.lon], 8);
+      this.map.setView([origin.lat, origin.lon], 10);
     }
   }
 

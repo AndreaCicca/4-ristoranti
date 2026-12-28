@@ -1,15 +1,26 @@
 import type { Episode, LocationGroup } from '../types/episode.ts';
+import type { ResolvedPlace } from '../types/places.ts';
+import { escapeHtml, googleSearchUrl, isWinnerCompetitor } from '../lib/episodes.ts';
 import {
-  appleMapsUrl,
-  escapeHtml,
-  googleMapsUrl,
-  googleSearchUrl,
-  isWinnerCompetitor
-} from '../lib/episodes.ts';
+  appleMapsPlaceUrl,
+  getEpisodePlaces,
+  getPlaceForCompetitor,
+  getWinnerPlace,
+  googleMapsPlaceUrl,
+  isResolvedPlace,
+  precisionLabel
+} from '../lib/places.ts';
 
 export interface DrawerCallbacks {
   onLocateOnMap: (episode: Episode) => void;
+  onLocatePlaceOnMap: (episode: Episode, place: ResolvedPlace) => void;
   onCopyLink: (episode: Episode) => void;
+}
+
+function precisionBadgeClass(place: ResolvedPlace | undefined): string {
+  if (!place || place.precision === 'episode-fallback') return 'badge-neutral';
+  if (place.precision === 'exact') return 'badge-positive';
+  return 'badge-cyan';
 }
 
 export class EpisodeDrawer {
@@ -96,7 +107,7 @@ export class EpisodeDrawer {
 
       <div class="drawer-body">
         <p class="drawer-verdict">
-          Seleziona una puntata per aprire la scheda completa con vincitore, concorrenti e collegamenti diretti alle mappe.
+          Seleziona una puntata per aprire la scheda completa con vincitore, indirizzi verificati e concorrenti.
         </p>
         <div class="drawer-group-list">
           ${rowsHtml}
@@ -113,37 +124,65 @@ export class EpisodeDrawer {
     });
   }
 
-  public openEpisode(episode: Episode, backGroup: LocationGroup | null = null): void {
+  public openEpisode(
+    episode: Episode,
+    backGroup: LocationGroup | null = null,
+    highlightCompetitor?: string
+  ): void {
     this.currentEpisode = episode;
     this.currentBackGroup = backGroup;
-    this.expandedCompetitorIndex = null;
+    if (highlightCompetitor) {
+      const idx = episode.competitors.findIndex((raw) => {
+        const p = getPlaceForCompetitor(episode.id, raw);
+        return p?.name === highlightCompetitor || raw === highlightCompetitor;
+      });
+      this.expandedCompetitorIndex = idx >= 0 ? idx : null;
+    } else {
+      this.expandedCompetitorIndex = null;
+    }
     this.show();
     this.renderEpisode(episode, backGroup);
   }
 
   private renderEpisode(episode: Episode, backGroup: LocationGroup | null): void {
-    const coordText =
-      episode.hasCoords && episode.lat !== null && episode.lon !== null
+    const winnerPlace = getWinnerPlace(episode);
+    const hasAnyResolved = getEpisodePlaces(episode).some(isResolvedPlace);
+
+    const coordText = isResolvedPlace(winnerPlace)
+      ? `${(winnerPlace.lat as number).toFixed(5)}°, ${(winnerPlace.lon as number).toFixed(5)}°`
+      : episode.hasCoords && episode.lat !== null && episode.lon !== null
         ? `${episode.lat.toFixed(4)}°, ${episode.lon.toFixed(4)}°`
         : episode.isNationalSpecial
           ? 'Speciale nazionale'
           : 'Non georeferenziata';
 
-    const winnerGmaps = googleMapsUrl(episode.winner, episode.isNationalSpecial ? '' : episode.location);
-    const winnerAmaps = appleMapsUrl(episode.winner, episode.isNationalSpecial ? '' : episode.location);
-    const winnerSearch = googleSearchUrl(episode.winner, episode.isNationalSpecial ? '' : episode.location);
+    const searchFallbackLoc = episode.isNationalSpecial ? '' : episode.location;
+    const winnerGmaps = googleMapsPlaceUrl(episode.winner, winnerPlace, searchFallbackLoc);
+    const winnerAmaps = appleMapsPlaceUrl(episode.winner, winnerPlace, searchFallbackLoc);
+    const winnerSearch = googleSearchUrl(episode.winner, searchFallbackLoc);
 
     const competitorsHtml = episode.competitors
       .map((name, idx) => {
         const isWinner = isWinnerCompetitor(name, episode.winner);
         const isExpanded = this.expandedCompetitorIndex === idx;
-        const searchLocation = episode.isNationalSpecial ? '' : episode.location;
+        const place = getPlaceForCompetitor(episode.id, name);
+        const resolved = isResolvedPlace(place);
+        const compAddress = resolved && place.address ? place.address : null;
+
         return `
           <div class="drawer-comp-item ${isWinner ? 'is-winner' : ''} ${isExpanded ? 'is-expanded' : ''}">
             <button type="button" class="drawer-comp-trigger" data-comp-idx="${idx}" aria-expanded="${isExpanded}">
-              <span class="drawer-comp-name">${escapeHtml(name)}</span>
+              <div class="drawer-comp-meta">
+                <span class="drawer-comp-name">${escapeHtml(name)}</span>
+                ${
+                  compAddress
+                    ? `<span class="drawer-comp-addr mono">${escapeHtml(compAddress)}</span>`
+                    : ''
+                }
+              </div>
               <span class="drawer-comp-right">
                 ${isWinner ? '<span class="badge badge-gold">Vincitore</span>' : ''}
+                ${resolved ? `<span class="precision-dot is-${place.precision}" title="${escapeHtml(precisionLabel(place))}"></span>` : ''}
                 <span class="drawer-comp-chevron" aria-hidden="true">${isExpanded ? '−' : '+'}</span>
               </span>
             </button>
@@ -151,9 +190,14 @@ export class EpisodeDrawer {
               isExpanded
                 ? `
                   <div class="drawer-comp-links">
-                    <a class="action-link" href="${escapeHtml(googleMapsUrl(name, searchLocation))}" target="_blank" rel="noopener noreferrer">Google Maps ↗</a>
-                    <a class="action-link" href="${escapeHtml(appleMapsUrl(name, searchLocation))}" target="_blank" rel="noopener noreferrer">Apple Maps ↗</a>
-                    <a class="action-link" href="${escapeHtml(googleSearchUrl(name, searchLocation))}" target="_blank" rel="noopener noreferrer">Cerca sul web ↗</a>
+                    <a class="action-link" href="${escapeHtml(googleMapsPlaceUrl(name, place, searchFallbackLoc))}" target="_blank" rel="noopener noreferrer">Google Maps ↗</a>
+                    <a class="action-link" href="${escapeHtml(appleMapsPlaceUrl(name, place, searchFallbackLoc))}" target="_blank" rel="noopener noreferrer">Apple Maps ↗</a>
+                    <a class="action-link" href="${escapeHtml(googleSearchUrl(name, searchFallbackLoc))}" target="_blank" rel="noopener noreferrer">Cerca sul web ↗</a>
+                    ${
+                      resolved
+                        ? `<button type="button" class="action-link" data-locate-comp-idx="${idx}">Centra sulla mappa →</button>`
+                        : ''
+                    }
                   </div>
                 `
                 : ''
@@ -188,9 +232,15 @@ export class EpisodeDrawer {
         <section class="drawer-winner-box" aria-label="Ristorante vincitore">
           <div class="drawer-winner-eyebrow">
             <span class="mono">VINCITORE DELLA SFIDA</span>
-            <span class="badge badge-gold">Titolare: ${escapeHtml(episode.owner)}</span>
+            <span class="badge ${precisionBadgeClass(winnerPlace)}">${escapeHtml(precisionLabel(winnerPlace))}</span>
           </div>
           <h3 class="drawer-winner-name">${escapeHtml(episode.winner)}</h3>
+          ${
+            isResolvedPlace(winnerPlace) && winnerPlace.address
+              ? `<p class="drawer-winner-addr mono">${escapeHtml(winnerPlace.address)}</p>`
+              : ''
+          }
+          <p class="drawer-winner-owner">Titolare: <strong>${escapeHtml(episode.owner)}</strong></p>
           <div class="drawer-winner-links">
             <a class="btn-ink btn-sm" href="${escapeHtml(winnerGmaps)}" target="_blank" rel="noopener noreferrer">Google Maps ↗</a>
             <a class="btn-outline btn-sm" href="${escapeHtml(winnerAmaps)}" target="_blank" rel="noopener noreferrer">Apple Maps ↗</a>
@@ -208,8 +258,8 @@ export class EpisodeDrawer {
             <strong>${escapeHtml(episode.categoriaSpeciale || '—')}</strong>
           </div>
           <div class="drawer-kpi">
-            <span>Titolare vincitore</span>
-            <strong>${escapeHtml(episode.owner || '—')}</strong>
+            <span>Fonte indirizzo</span>
+            <strong>${escapeHtml(winnerPlace?.provider ? winnerPlace.provider.toUpperCase() : '—')}</strong>
           </div>
           <div class="drawer-kpi">
             <span>Coordinate</span>
@@ -226,8 +276,8 @@ export class EpisodeDrawer {
 
         <div class="drawer-actions">
           ${
-            episode.hasCoords
-              ? '<button type="button" class="action-link" id="drawerLocateBtn">Mostra sulla mappa →</button>'
+            hasAnyResolved || episode.hasCoords
+              ? `<button type="button" class="action-link" id="drawerLocateBtn">${hasAnyResolved ? 'Mostra i ristoranti sulla mappa →' : 'Mostra sulla mappa →'}</button>`
               : ''
           }
           <button type="button" class="action-link" id="drawerCopyLinkBtn">Copia link puntata</button>
@@ -250,6 +300,18 @@ export class EpisodeDrawer {
       });
     });
 
+    this.content.querySelectorAll<HTMLButtonElement>('[data-locate-comp-idx]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.locateCompIdx);
+        const raw = episode.competitors[idx];
+        const place = raw ? getPlaceForCompetitor(episode.id, raw) : undefined;
+        if (place && isResolvedPlace(place)) {
+          this.close();
+          this.callbacks.onLocatePlaceOnMap(episode, place);
+        }
+      });
+    });
+
     const locateBtn = document.getElementById('drawerLocateBtn');
     if (locateBtn) {
       locateBtn.addEventListener('click', () => {
@@ -266,7 +328,8 @@ export class EpisodeDrawer {
 
   private show(): void {
     if (this.drawer.classList.contains('hidden')) {
-      this.lastFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      this.lastFocused =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
     }
     this.backdrop.classList.remove('hidden');
     this.drawer.classList.remove('hidden');

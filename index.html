@@ -131,7 +131,7 @@
               <span class="kpi-sub" id="kpiEpisodesSub">—</span>
             </article>
             <article class="kpi-cell">
-              <span class="kpi-label">Coordinate uniche</span>
+              <span class="kpi-label">Indirizzi precisi</span>
               <strong class="kpi-value" id="kpiLocations">—</strong>
               <span class="kpi-sub" id="kpiLocationsSub">—</span>
             </article>
@@ -156,15 +156,24 @@
         <!-- Interactive Map Section -->
         <section class="atlas-map-section" aria-label="Mappa interattiva dei ristoranti">
           <div class="map-toolbar no-print">
-            <div class="tab-group" id="mapScopeGroup" role="group" aria-label="Ambito geografico mappa">
-              <button type="button" class="seg-btn active" data-scope="italy">Italia</button>
-              <button type="button" class="seg-btn" data-scope="abroad" id="mapScopeAbroadBtn">Estero</button>
-              <button type="button" class="seg-btn" data-scope="all">Tutte le tappe</button>
+            <div class="map-toolbar-left">
+              <div class="tab-group" id="mapModeGroup" role="group" aria-label="Livello dettaglio mappa">
+                <button type="button" class="seg-btn active" data-mode="winners">Vincitori</button>
+                <button type="button" class="seg-btn" data-mode="restaurants">Tutti i ristoranti</button>
+                <button type="button" class="seg-btn" data-mode="locations">Per località</button>
+              </div>
+
+              <div class="tab-group" id="mapScopeGroup" role="group" aria-label="Ambito geografico mappa">
+                <button type="button" class="seg-btn active" data-scope="italy">Italia</button>
+                <button type="button" class="seg-btn" data-scope="abroad" id="mapScopeAbroadBtn">Estero</button>
+                <button type="button" class="seg-btn" data-scope="all">Tutte</button>
+              </div>
             </div>
 
             <div class="map-toolbar-actions">
+              <span class="mono map-coverage-badge" id="mapCoverageBadge">—</span>
               <button type="button" class="action-link" id="openUnmappedBtn">
-                <span id="unmappedLinkLabel">12 senza coordinate →</span>
+                <span id="unmappedLinkLabel">Senza coordinate →</span>
               </button>
               <button type="button" class="btn-outline btn-sm" id="locateUserBtn">
                 La mia posizione
@@ -179,7 +188,7 @@
 
             <aside class="map-index-panel" aria-label="Indice delle tappe visibili">
               <div class="map-index-head">
-                <span class="mono map-index-title">TAPPE MAPPATE</span>
+                <span class="mono map-index-title" id="mapIndexTitle">VINCITORI MAPPATI</span>
                 <span class="mono map-index-count" id="mapIndexCount">—</span>
               </div>
               <div class="map-index-list" id="mapIndexList"></div>
@@ -354,7 +363,7 @@
           </div>
           <h2 class="archive-headline">Cosa hai voglia di mangiare?</h2>
           <p class="archive-subtitle" id="conciergeSubtitle">
-            Descrivi una città, un piatto, un'atmosfera o un'occasione: il motore analizza localmente tutte le 132 puntate e i 527 concorrenti.
+            Descrivi una città, un piatto, un'atmosfera o un'occasione: il motore analizza localmente tutte le 132 puntate e i 528 concorrenti.
           </p>
         </div>
 

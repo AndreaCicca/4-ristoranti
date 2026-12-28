@@ -1,10 +1,24 @@
 import type { Episode, LocationGroup } from '../types/episode.ts';
+import type { ResolvedPlace } from '../types/places.ts';
+import { getEpisodePlaces, isResolvedPlace } from './places.ts';
 
 export interface ReferenceCity {
   id: string;
   name: string;
   lat: number;
   lon: number;
+}
+
+export interface NearestRestaurantItem {
+  episode: Episode;
+  place: ResolvedPlace | null;
+  displayName: string;
+  subtitle: string;
+  isWinner: boolean;
+  isExact: boolean;
+  lat: number;
+  lon: number;
+  distanceKm: number;
 }
 
 export const REFERENCE_CITIES: ReferenceCity[] = [
@@ -81,4 +95,54 @@ export function findNearestEpisodes(
     }))
     .sort((a, b) => a.distanceKm - b.distanceKm)
     .slice(0, limit);
+}
+
+export function findNearestRestaurants(
+  lat: number,
+  lon: number,
+  episodes: Episode[],
+  limit = 8
+): NearestRestaurantItem[] {
+  const candidates: NearestRestaurantItem[] = [];
+
+  for (const episode of episodes) {
+    const places = getEpisodePlaces(episode).filter(isResolvedPlace);
+    if (places.length > 0) {
+      for (const place of places) {
+        const pLat = place.lat as number;
+        const pLon = place.lon as number;
+        candidates.push({
+          episode,
+          place,
+          displayName: place.name,
+          subtitle: place.address || [place.city, episode.location].filter(Boolean).join(' · '),
+          isWinner: place.isWinner,
+          isExact: place.precision === 'exact',
+          lat: pLat,
+          lon: pLon,
+          distanceKm: haversineKm(lat, lon, pLat, pLon)
+        });
+      }
+    } else if (episode.hasCoords && episode.lat !== null && episode.lon !== null) {
+      candidates.push({
+        episode,
+        place: null,
+        displayName: episode.winner,
+        subtitle: `${episode.location} (coordinate tappa)`,
+        isWinner: true,
+        isExact: false,
+        lat: episode.lat,
+        lon: episode.lon,
+        distanceKm: haversineKm(lat, lon, episode.lat, episode.lon)
+      });
+    }
+  }
+
+  candidates.sort((a, b) => {
+    const diff = a.distanceKm - b.distanceKm;
+    if (Math.abs(diff) > 0.001) return diff;
+    return Number(b.isWinner) - Number(a.isWinner);
+  });
+
+  return candidates.slice(0, limit);
 }

@@ -8,7 +8,10 @@
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "geocode": "node scripts/geocode-restaurants.ts",
+    "geocode:retry": "node scripts/geocode-restaurants.ts --retry-missing",
+    "geocode:report": "node scripts/geocode-restaurants.ts --report"
   },
   "dependencies": {
     "leaflet": "^1.9.4"

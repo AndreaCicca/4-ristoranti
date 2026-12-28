@@ -798,6 +798,19 @@ html[data-theme='dark'] .editorial-hero[data-mood='expanding'] .report-headline 
   margin-bottom: 14px;
 }
 
+.map-toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  flex-wrap: wrap;
+}
+
+.map-coverage-badge {
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
 .map-toolbar-actions {
   display: flex;
   align-items: center;
@@ -889,11 +902,42 @@ html[data-theme='dark'] .editorial-hero[data-mood='expanding'] .report-headline 
   background: var(--row-hover);
 }
 
+.map-index-item-main {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
 .map-index-loc {
   font-family: var(--font-display);
   font-size: 0.88rem;
   font-variation-settings: 'opsz' 20, 'wdth' 92, 'wght' 600;
   transition: font-variation-settings 0.2s ease, color 0.15s ease;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.precision-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: inline-block;
+}
+
+.precision-dot.is-exact {
+  background: var(--forest);
+}
+
+.precision-dot.is-approx {
+  background: var(--cyan-ink);
+}
+
+.precision-dot.is-episode-fallback {
+  background: transparent;
+  border: 1.5px solid var(--ink-muted);
 }
 
 .map-index-item:hover .map-index-loc {
@@ -976,6 +1020,35 @@ html[data-theme='dark'] .leaflet-tile-pane {
 
 .atlas-pin--abroad .atlas-pin-dot {
   background: var(--cyan-ink);
+}
+
+.atlas-pin--competitor .atlas-pin-dot {
+  width: 8px;
+  height: 8px;
+  background: var(--ink-secondary);
+  border-width: 1.5px;
+  opacity: 0.88;
+}
+
+.atlas-pin--winner .atlas-pin-dot {
+  width: 12px;
+  height: 12px;
+  background: var(--vermilion);
+  border: 2px solid var(--paper);
+}
+
+.atlas-pin--approx .atlas-pin-dot {
+  border-color: var(--cyan-ink);
+}
+
+.atlas-pin--fallback .atlas-pin-dot {
+  background: var(--paper);
+  border: 2px dashed var(--vermilion);
+}
+
+.nearest-rank-pin.is-winner span {
+  background: var(--vermilion);
+  color: #ffffff;
 }
 
 .atlas-pin-tag {
@@ -1063,8 +1136,32 @@ html[data-theme='dark'] .leaflet-tile-pane {
 .map-tip {
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  line-height: 1.25;
+  gap: 2px;
+  line-height: 1.28;
+  max-width: 260px;
+}
+
+.map-tip-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.map-tip-role {
+  font-family: var(--font-mono);
+  font-style: normal;
+  font-size: 0.6rem;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  color: var(--bronze);
+}
+
+.map-tip-addr {
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  color: var(--ink);
+  white-space: normal;
 }
 
 .map-tip strong {
@@ -1953,6 +2050,19 @@ kbd {
   font-variation-settings: 'opsz' 64, 'wdth' 96, 'wght' 760;
 }
 
+.drawer-winner-addr {
+  margin: 0;
+  font-size: 0.77rem;
+  line-height: 1.38;
+  color: var(--ink);
+}
+
+.drawer-winner-owner {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--ink-secondary);
+}
+
 .drawer-winner-links {
   display: flex;
   align-items: center;
@@ -2024,10 +2134,23 @@ kbd {
   background: var(--row-hover);
 }
 
+.drawer-comp-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 .drawer-comp-name {
   font-family: var(--font-display);
   font-size: 0.96rem;
   font-variation-settings: 'opsz' 24, 'wdth' 92, 'wght' 560;
+}
+
+.drawer-comp-addr {
+  font-size: 0.69rem;
+  color: var(--ink-muted);
+  line-height: 1.3;
 }
 
 .drawer-comp-item.is-winner .drawer-comp-name {

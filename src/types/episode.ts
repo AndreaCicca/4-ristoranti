@@ -47,6 +47,7 @@ export interface LocationGroup {
 }
 
 export type ViewMode = 'atlas' | 'archive' | 'nearest' | 'concierge';
+export type MapMode = 'winners' | 'restaurants' | 'locations';
 export type MapScope = 'italy' | 'abroad' | 'all';
 export type ArchiveScope = 'all' | 'italy' | 'abroad' | 'unmapped';
 export type ArchiveSort =

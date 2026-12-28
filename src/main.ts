@@ -3,6 +3,7 @@ import type {
   ArchiveScope,
   ArchiveSort,
   Episode,
+  MapMode,
   MapScope,
   ThemeMode,
   ViewMode
@@ -21,18 +22,29 @@ import {
 } from './lib/episodes.ts';
 import {
   REFERENCE_CITIES,
-  findNearestEpisodes,
+  findNearestRestaurants,
   formatDistanceKm,
   groupEpisodesByCoordinate
 } from './lib/geo.ts';
+import {
+  getEffectiveEpisodeCoords,
+  getEpisodePlaces,
+  getPlacesCoverageStats,
+  isResolvedPlace
+} from './lib/places.ts';
 import { QUICK_PROMPTS, generateSuggestions } from './lib/concierge.ts';
-import { AtlasMapController, NearestMapController } from './components/mapView.ts';
+import {
+  AtlasMapController,
+  NearestMapController,
+  type MapRestaurantMarkerItem
+} from './components/mapView.ts';
 import { EpisodeDrawer } from './components/drawer.ts';
 
 interface AppState {
   view: ViewMode;
   theme: ThemeMode;
   selectedSeason: number | null;
+  mapMode: MapMode;
   mapScope: MapScope;
   archiveSearch: string;
   archiveScope: ArchiveScope;
@@ -60,6 +72,7 @@ const state: AppState = {
   view: 'atlas',
   theme: detectInitialTheme(),
   selectedSeason: null,
+  mapMode: 'winners',
   mapScope: 'italy',
   archiveSearch: '',
   archiveScope: 'all',
@@ -82,11 +95,29 @@ const nearestMap = new NearestMapController(requireEl('nearestMap'), state.theme
 const drawer = new EpisodeDrawer({
   onLocateOnMap(episode) {
     state.selectedSeason = null;
-    state.mapScope = episode.isAbroad ? 'abroad' : 'italy';
+    state.mapMode = 'restaurants';
+    state.mapScope = episode.isAbroad ? 'abroad' : 'all';
+    setView('atlas');
+    renderAtlas();
+
+    const resolved = getEpisodePlaces(episode).filter(isResolvedPlace);
+    requestAnimationFrame(() => {
+      if (resolved.length > 0) {
+        atlasMap.focusPoints(resolved.map((p) => [p.lat as number, p.lon as number]));
+      } else {
+        atlasMap.focusEpisode(episode);
+      }
+    });
+  },
+  onLocatePlaceOnMap(episode, place) {
+    if (!isResolvedPlace(place)) return;
+    state.selectedSeason = null;
+    state.mapMode = 'restaurants';
+    state.mapScope = episode.isAbroad ? 'abroad' : 'all';
     setView('atlas');
     renderAtlas();
     requestAnimationFrame(() => {
-      atlasMap.focusEpisode(episode);
+      atlasMap.focusPoint(place.lat as number, place.lon as number, 15);
     });
   },
   onCopyLink(episode) {
@@ -185,6 +216,69 @@ function getAtlasEpisodes(): Episode[] {
   return EPISODES.filter((ep) => ep.seasonNum === state.selectedSeason);
 }
 
+function buildRestaurantMarkers(episodes: Episode[], onlyWinners: boolean): MapRestaurantMarkerItem[] {
+  const items: MapRestaurantMarkerItem[] = [];
+
+  for (const episode of episodes) {
+    const places = getEpisodePlaces(episode);
+    if (onlyWinners) {
+      const winnerPlace = places.find((p) => p.isWinner);
+      if (isResolvedPlace(winnerPlace)) {
+        items.push({
+          id: winnerPlace.key,
+          episode,
+          place: winnerPlace,
+          name: winnerPlace.name,
+          address: winnerPlace.address || '',
+          lat: winnerPlace.lat as number,
+          lon: winnerPlace.lon as number,
+          isWinner: true,
+          isExact: winnerPlace.precision === 'exact',
+          isApprox: winnerPlace.precision === 'approx',
+          isAbroad: episode.isAbroad
+        });
+      } else {
+        const eff = getEffectiveEpisodeCoords(episode);
+        if (eff) {
+          items.push({
+            id: `${episode.id}::winner-fallback`,
+            episode,
+            place: winnerPlace ?? null,
+            name: episode.winner,
+            address: eff.place?.address ? `Area tappa · ${eff.place.address}` : '',
+            lat: eff.lat,
+            lon: eff.lon,
+            isWinner: true,
+            isExact: false,
+            isApprox: Boolean(eff.place),
+            isAbroad: episode.isAbroad
+          });
+        }
+      }
+      continue;
+    }
+
+    for (const place of places) {
+      if (!isResolvedPlace(place)) continue;
+      items.push({
+        id: place.key,
+        episode,
+        place,
+        name: place.name,
+        address: place.address || '',
+        lat: place.lat as number,
+        lon: place.lon as number,
+        isWinner: place.isWinner,
+        isExact: place.precision === 'exact',
+        isApprox: place.precision === 'approx',
+        isAbroad: episode.isAbroad
+      });
+    }
+  }
+
+  return items;
+}
+
 function renderSeasonStrip(): void {
   const track = requireEl('seasonStripTrack');
   const allChip = `
@@ -231,6 +325,7 @@ function renderAtlas(): void {
 
   const episodes = getAtlasEpisodes();
   const stats = computeStats(episodes);
+  const coverage = getPlacesCoverageStats(episodes);
   const narrative = buildEditorialNarrative(episodes, stats, state.selectedSeason);
 
   const hero = requireEl('editorialHero');
@@ -248,15 +343,24 @@ function renderAtlas(): void {
     state.selectedSeason === null
       ? `In ${stats.totalSeasons} stagioni (${stats.yearRange})`
       : `Anno ${stats.yearRange}`;
-  requireEl('kpiLocations').textContent = String(stats.uniqueLocations);
-  requireEl('kpiLocationsSub').textContent = `${stats.mappedEpisodes} tappe mappate`;
+  requireEl('kpiLocations').textContent = `${coverage.resolved}/${coverage.total}`;
+  requireEl('kpiLocationsSub').textContent =
+    `${coverage.winnersResolved}/${coverage.winnersTotal} vincitori verificati`;
   requireEl('kpiCompetitors').textContent = String(stats.totalCompetitors);
   requireEl('kpiAbroad').textContent = String(stats.abroadEpisodes);
   requireEl('kpiAbroadSub').textContent =
     stats.abroadEpisodes === 1 ? 'Sfida fuori Italia' : 'Sfide fuori Italia';
   requireEl('kpiSpecials').textContent = String(stats.specialCategoriesCount);
 
-  // Scope buttons & unmapped shortcut
+  // Coverage badge
+  requireEl('mapCoverageBadge').textContent =
+    `${coverage.resolved}/${coverage.total} indirizzi trovati`;
+
+  // Map mode & scope buttons
+  document.querySelectorAll<HTMLButtonElement>('#mapModeGroup .seg-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.mode === state.mapMode);
+  });
+
   const abroadBtn = requireEl('mapScopeAbroadBtn');
   abroadBtn.textContent = stats.abroadEpisodes > 0 ? `Estero (${stats.abroadEpisodes})` : 'Estero';
 
@@ -264,55 +368,115 @@ function renderAtlas(): void {
     btn.classList.toggle('active', btn.dataset.scope === state.mapScope);
   });
 
+  const unmappedEffectiveCount = episodes.filter((ep) => !getEffectiveEpisodeCoords(ep)).length;
   const unmappedBtn = requireEl('openUnmappedBtn');
   const unmappedLabel = requireEl('unmappedLinkLabel');
-  if (stats.unmappedEpisodes > 0) {
+  if (unmappedEffectiveCount > 0) {
     unmappedBtn.classList.remove('hidden');
     unmappedLabel.textContent =
-      stats.unmappedEpisodes === 1
+      unmappedEffectiveCount === 1
         ? '1 senza coordinate →'
-        : `${stats.unmappedEpisodes} senza coordinate →`;
+        : `${unmappedEffectiveCount} senza coordinate →`;
   } else {
     unmappedBtn.classList.add('hidden');
   }
 
-  // Filter groups for map
-  const allGroups = groupEpisodesByCoordinate(episodes);
-  const visibleGroups =
-    state.mapScope === 'italy'
-      ? allGroups.filter((g) => !g.isAbroad)
-      : state.mapScope === 'abroad'
-        ? allGroups.filter((g) => g.isAbroad)
-        : allGroups;
-
-  atlasMap.renderGroups(visibleGroups, (group) => drawer.openGroup(group));
-  atlasMap.fitScope(state.mapScope);
-
-  // Side index list
-  requireEl('mapIndexCount').textContent = `${visibleGroups.length}`;
+  const indexTitle = requireEl('mapIndexTitle');
   const indexList = requireEl('mapIndexList');
-  if (visibleGroups.length === 0) {
-    indexList.innerHTML = `<div class="empty-state"><p>Nessuna tappa mappata per questo filtro.</p></div>`;
-  } else {
-    indexList.innerHTML = visibleGroups
-      .map(
-        (g) => `
-          <button type="button" class="map-index-item" data-group-key="${escapeHtml(g.key)}">
-            <span class="map-index-loc">${escapeHtml(g.label)}</span>
-            <span class="map-index-meta">${g.episodes.length > 1 ? `${g.episodes.length} ep.` : escapeHtml(g.episodes[0].code)}</span>
-          </button>
-        `
-      )
-      .join('');
 
-    indexList.querySelectorAll<HTMLButtonElement>('[data-group-key]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const group = visibleGroups.find((g) => g.key === btn.dataset.groupKey);
-        if (!group) return;
-        atlasMap.focusEpisode(group.episodes[0]);
-        drawer.openGroup(group);
+  if (state.mapMode === 'locations') {
+    const allGroups = groupEpisodesByCoordinate(episodes);
+    const visibleGroups =
+      state.mapScope === 'italy'
+        ? allGroups.filter((g) => !g.isAbroad)
+        : state.mapScope === 'abroad'
+          ? allGroups.filter((g) => g.isAbroad)
+          : allGroups;
+
+    atlasMap.renderGroups(visibleGroups, (group) => drawer.openGroup(group));
+    atlasMap.fitScope(state.mapScope);
+
+    indexTitle.textContent = 'TAPPE MAPPATE';
+    requireEl('mapIndexCount').textContent = `${visibleGroups.length}`;
+    if (visibleGroups.length === 0) {
+      indexList.innerHTML = `<div class="empty-state"><p>Nessuna tappa mappata per questo filtro.</p></div>`;
+    } else {
+      indexList.innerHTML = visibleGroups
+        .map(
+          (g) => `
+            <button type="button" class="map-index-item" data-group-key="${escapeHtml(g.key)}">
+              <span class="map-index-loc">${escapeHtml(g.label)}</span>
+              <span class="map-index-meta">${g.episodes.length > 1 ? `${g.episodes.length} ep.` : escapeHtml(g.episodes[0].code)}</span>
+            </button>
+          `
+        )
+        .join('');
+
+      indexList.querySelectorAll<HTMLButtonElement>('[data-group-key]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const group = visibleGroups.find((g) => g.key === btn.dataset.groupKey);
+          if (!group) return;
+          atlasMap.focusEpisode(group.episodes[0]);
+          drawer.openGroup(group);
+        });
       });
+    }
+  } else {
+    const onlyWinners = state.mapMode === 'winners';
+    const rawItems = buildRestaurantMarkers(episodes, onlyWinners);
+    const visibleItems =
+      state.mapScope === 'italy'
+        ? rawItems.filter((i) => !i.isAbroad)
+        : state.mapScope === 'abroad'
+          ? rawItems.filter((i) => i.isAbroad)
+          : rawItems;
+
+    visibleItems.sort((a, b) => a.name.localeCompare(b.name, 'it'));
+
+    atlasMap.renderRestaurants(visibleItems, (item) => {
+      drawer.openEpisode(item.episode, null, item.name);
     });
+    atlasMap.fitScope(state.mapScope);
+
+    indexTitle.textContent = onlyWinners ? 'VINCITORI MAPPATI' : 'RISTORANTI MAPPATI';
+    requireEl('mapIndexCount').textContent = `${visibleItems.length}`;
+
+    if (visibleItems.length === 0) {
+      indexList.innerHTML = `<div class="empty-state"><p>Nessun ristorante mappato per questo filtro.</p></div>`;
+    } else {
+      indexList.innerHTML = visibleItems
+        .map((item) => {
+          const dotClass = item.isExact
+            ? 'is-exact'
+            : item.isApprox
+              ? 'is-approx'
+              : 'is-episode-fallback';
+          const titleLabel = item.isExact
+            ? 'Indirizzo verificato'
+            : item.isApprox
+              ? 'Posizione stimata'
+              : 'Solo coordinate tappa';
+          return `
+            <button type="button" class="map-index-item" data-place-id="${escapeHtml(item.id)}">
+              <span class="map-index-item-main">
+                <span class="precision-dot ${dotClass}" title="${titleLabel}"></span>
+                <span class="map-index-loc">${escapeHtml(item.name)}</span>
+              </span>
+              <span class="map-index-meta">${escapeHtml(item.episode.location)}</span>
+            </button>
+          `;
+        })
+        .join('');
+
+      indexList.querySelectorAll<HTMLButtonElement>('[data-place-id]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const item = visibleItems.find((i) => i.id === btn.dataset.placeId);
+          if (!item) return;
+          atlasMap.focusPoint(item.lat, item.lon, 15);
+          drawer.openEpisode(item.episode, null, item.name);
+        });
+      });
+    }
   }
 
   // Prose & marginalia
@@ -367,11 +531,14 @@ function getFilteredArchiveEpisodes(): Episode[] {
     if (state.archiveSeason !== null && ep.seasonNum !== state.archiveSeason) return false;
     if (state.archiveScope === 'italy' && (ep.isAbroad || ep.isNationalSpecial)) return false;
     if (state.archiveScope === 'abroad' && !ep.isAbroad) return false;
-    if (state.archiveScope === 'unmapped' && ep.hasCoords) return false;
+    if (state.archiveScope === 'unmapped' && getEffectiveEpisodeCoords(ep) !== null) return false;
 
     if (query) {
+      const placesText = getEpisodePlaces(ep)
+        .map((p) => `${p.address ?? ''} ${p.city ?? ''}`)
+        .join(' ');
       const haystack = normalizeText(
-        `${ep.location} ${ep.tema} ${ep.winner} ${ep.owner} ${ep.categoriaSpeciale} ${ep.competitors.join(' ')} ${ep.seasonNum} ${ep.yearNum} ${ep.code}`
+        `${ep.location} ${ep.tema} ${ep.winner} ${ep.owner} ${ep.categoriaSpeciale} ${ep.competitors.join(' ')} ${placesText} ${ep.seasonNum} ${ep.yearNum} ${ep.code}`
       );
       if (!haystack.includes(query)) return false;
     }
@@ -483,7 +650,9 @@ function renderArchive(): void {
     return;
   }
 
-  const canGroup = state.archiveGroupBySeason && (state.archiveSort === 'recent' || state.archiveSort === 'oldest');
+  const canGroup =
+    state.archiveGroupBySeason &&
+    (state.archiveSort === 'recent' || state.archiveSort === 'oldest');
   if (canGroup) {
     const groups = new Map<number, Episode[]>();
     for (const ep of list) {
@@ -495,7 +664,8 @@ function renderArchive(): void {
     container.innerHTML = Array.from(groups.entries())
       .map(([seasonNum, items]) => {
         const yearSet = Array.from(new Set(items.map((e) => e.yearNum))).sort();
-        const yearText = yearSet.length === 1 ? String(yearSet[0]) : `${yearSet[0]}–${yearSet[yearSet.length - 1]}`;
+        const yearText =
+          yearSet.length === 1 ? String(yearSet[0]) : `${yearSet[0]}–${yearSet[yearSet.length - 1]}`;
         return `
           <section class="season-group">
             <div class="season-group-head">
@@ -546,34 +716,43 @@ function renderNearest(): void {
     });
   });
 
-  const nearest = findNearestEpisodes(state.nearestOrigin.lat, state.nearestOrigin.lon, EPISODES, 8);
-  requireEl('nearestStatus').textContent = state.nearestOrigin.isGps
-    ? `Partenza dalla tua posizione GPS (${state.nearestOrigin.lat.toFixed(3)}°, ${state.nearestOrigin.lon.toFixed(3)}°) · 8 tappe più vicine`
-    : `Partenza da ${state.nearestOrigin.label} · 8 tappe più vicine`;
+  const nearest = findNearestRestaurants(
+    state.nearestOrigin.lat,
+    state.nearestOrigin.lon,
+    EPISODES,
+    8
+  );
 
-  nearestMap.renderNearest(state.nearestOrigin, nearest, (ep) => drawer.openEpisode(ep));
+  requireEl('nearestStatus').textContent = state.nearestOrigin.isGps
+    ? `Partenza dalla tua posizione GPS (${state.nearestOrigin.lat.toFixed(3)}°, ${state.nearestOrigin.lon.toFixed(3)}°) · 8 ristoranti più vicini`
+    : `Partenza da ${state.nearestOrigin.label} · 8 ristoranti più vicini su indirizzi reali`;
+
+  nearestMap.renderNearest(state.nearestOrigin, nearest, (item) => {
+    drawer.openEpisode(item.episode, null, item.displayName);
+  });
 
   const listEl = requireEl('nearestList');
   listEl.innerHTML = nearest
     .map(
-      ({ episode, distanceKm }, index) => `
-        <button type="button" class="nearest-card" data-nearest-ep="${escapeHtml(episode.id)}">
+      (item, index) => `
+        <button type="button" class="nearest-card" data-nearest-idx="${index}">
           <span class="nearest-rank">#${index + 1}</span>
           <div class="nearest-card-main">
-            <span class="nearest-card-title">${escapeHtml(episode.location)}</span>
-            <span class="nearest-card-tema">${escapeHtml(episode.tema)}</span>
-            <span class="nearest-card-meta">${escapeHtml(episode.code)} · Vince ${escapeHtml(episode.winner)}</span>
+            <span class="nearest-card-title">${escapeHtml(item.displayName)}</span>
+            <span class="nearest-card-tema">${escapeHtml(item.subtitle)}</span>
+            <span class="nearest-card-meta">${escapeHtml(item.episode.code)} · ${item.isWinner ? 'Vincitore' : 'Concorrente'} · ${escapeHtml(item.episode.location)}</span>
           </div>
-          <span class="nearest-dist">${escapeHtml(formatDistanceKm(distanceKm))}</span>
+          <span class="nearest-dist">${escapeHtml(formatDistanceKm(item.distanceKm))}</span>
         </button>
       `
     )
     .join('');
 
-  listEl.querySelectorAll<HTMLButtonElement>('[data-nearest-ep]').forEach((btn) => {
+  listEl.querySelectorAll<HTMLButtonElement>('[data-nearest-idx]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const ep = getEpisodeById(btn.dataset.nearestEp ?? '');
-      if (ep) drawer.openEpisode(ep);
+      const idx = Number(btn.dataset.nearestIdx);
+      const item = nearest[idx];
+      if (item) drawer.openEpisode(item.episode, null, item.displayName);
     });
   });
 }
@@ -710,6 +889,16 @@ function bindEvents(): void {
   // Theme toggle
   requireEl('themeToggleBtn').addEventListener('click', () => {
     applyTheme(state.theme === 'dark' ? 'light' : 'dark');
+  });
+
+  // Map mode (Vincitori / Tutti i ristoranti / Per località)
+  document.querySelectorAll<HTMLButtonElement>('#mapModeGroup .seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mode = btn.dataset.mode as MapMode | undefined;
+      if (!mode) return;
+      state.mapMode = mode;
+      renderAtlas();
+    });
   });
 
   // Map scope

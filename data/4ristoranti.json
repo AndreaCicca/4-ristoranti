@@ -511,7 +511,7 @@
         "Tema": "Miglior cenone di Capodanno in un ristorante straniero",
         "Prima_visione": "1º gennaio 2019",
         "Categoria speciale": "Manzo",
-        "Concorrenti": "Veranda (Russia), Adulis (Eritreo), Maoji Street Food (Cina) e Monkey in the city (Cuba)",
+        "Concorrenti": "Veranda (Russia), Adulis (Eritreo), Maoji Street Food (Cina), Monkey in the city (Cuba)",
         "Vincitore": "Veranda",
         "Titolare": "Lilia",
         "Latitude": 45.4641943,
@@ -570,8 +570,8 @@
         "Concorrenti": "Hosteria La Fraschetta, Cantina Simonetti, Osteria di Corte, Fraschetta de Sora Ines",
         "Vincitore": "Hosteria La Fraschetta",
         "Titolare": "Giorgia",
-        "Latitude": 41.8933203,
-        "Longitude": 12.4829321
+        "Latitude": 41.73,
+        "Longitude": 12.69
     },
     {
         "Anno": "2019",
@@ -836,8 +836,8 @@
         "Concorrenti": "Trattoria Quinta Terra, Ristorante La Corte, Agriturismo Montagna Verde, Agriturismo Cà Vidè",
         "Vincitore": "Agriturismo Montagna Verde",
         "Titolare": "Luca",
-        "Latitude": 41.1184773,
-        "Longitude": 14.7629522
+        "Latitude": 44.2709,
+        "Longitude": 9.969
     },
     {
         "Anno": "2020",
@@ -864,8 +864,8 @@
         "Concorrenti": "Biker Bistrot, Il Locandiere de Core e de Panza, La Taverna del Castello, Osteria Volsci",
         "Vincitore": "Il Locandiere de Core e de Panza",
         "Titolare": "Valerio",
-        "Latitude": 41.9160972,
-        "Longitude": 12.5269707
+        "Latitude": 41.64,
+        "Longitude": 13.35
     },
     {
         "Anno": "2021",
