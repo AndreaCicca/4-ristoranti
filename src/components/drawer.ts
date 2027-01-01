@@ -217,25 +217,6 @@ export class EpisodeDrawer {
       <div class="drawer-body">
         <p class="drawer-verdict">${escapeHtml(episode.tema)}</p>
 
-        <section class="drawer-winner-box" aria-label="Ristorante vincitore">
-          <div class="drawer-winner-eyebrow">
-            <span class="mono">VINCITORE DELLA SFIDA</span>
-            <span class="badge ${precisionBadgeClass(winnerPlace)}">${escapeHtml(precisionLabel(winnerPlace))}</span>
-          </div>
-          <h3 class="drawer-winner-name">${escapeHtml(episode.winner)}</h3>
-          ${
-            isResolvedPlace(winnerPlace) && winnerPlace.address
-              ? `<p class="drawer-winner-addr mono">${escapeHtml(winnerPlace.address)}</p>`
-              : ''
-          }
-          <p class="drawer-winner-owner">Titolare: <strong>${escapeHtml(episode.owner)}</strong></p>
-          <div class="drawer-winner-links">
-            <a class="btn-ink btn-sm" href="${escapeHtml(winnerGmaps)}" target="_blank" rel="noopener noreferrer">Google Maps ↗</a>
-            <a class="btn-outline btn-sm" href="${escapeHtml(winnerAmaps)}" target="_blank" rel="noopener noreferrer">Apple Maps ↗</a>
-            <a class="action-link" href="${escapeHtml(winnerSearch)}" target="_blank" rel="noopener noreferrer">Cerca info ↗</a>
-          </div>
-        </section>
-
         <div class="drawer-kpis">
           <div class="drawer-kpi">
             <span>Prima visione</span>
@@ -255,12 +236,33 @@ export class EpisodeDrawer {
           </div>
         </div>
 
-        <section class="drawer-comp-section">
-          <h3 class="drawer-section-label mono">CONCORRENTI (${episode.competitors.length})</h3>
-          <div class="drawer-comp-list">
-            ${competitorsHtml}
-          </div>
-        </section>
+        <div class="drawer-split-grid">
+          <section class="drawer-winner-box" aria-label="Ristorante vincitore">
+            <div class="drawer-winner-eyebrow">
+              <span class="mono">VINCITORE DELLA SFIDA</span>
+              <span class="badge ${precisionBadgeClass(winnerPlace)}">${escapeHtml(precisionLabel(winnerPlace))}</span>
+            </div>
+            <h3 class="drawer-winner-name">${escapeHtml(episode.winner)}</h3>
+            ${
+              isResolvedPlace(winnerPlace) && winnerPlace.address
+                ? `<p class="drawer-winner-addr mono">${escapeHtml(winnerPlace.address)}</p>`
+                : ''
+            }
+            <p class="drawer-winner-owner">Titolare: <strong>${escapeHtml(episode.owner)}</strong></p>
+            <div class="drawer-winner-links">
+              <a class="btn-ink btn-sm" href="${escapeHtml(winnerGmaps)}" target="_blank" rel="noopener noreferrer">Google Maps ↗</a>
+              <a class="btn-outline btn-sm" href="${escapeHtml(winnerAmaps)}" target="_blank" rel="noopener noreferrer">Apple Maps ↗</a>
+              <a class="action-link" href="${escapeHtml(winnerSearch)}" target="_blank" rel="noopener noreferrer">Cerca info ↗</a>
+            </div>
+          </section>
+
+          <section class="drawer-comp-section">
+            <h3 class="drawer-section-label mono">CONCORRENTI (${episode.competitors.length})</h3>
+            <div class="drawer-comp-list">
+              ${competitorsHtml}
+            </div>
+          </section>
+        </div>
 
         <div class="drawer-actions">
           ${

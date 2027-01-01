@@ -418,8 +418,8 @@
 /* 4 Ristoranti Drawer Extensions (close button positioned top-right) */
 #episodeDrawer .drawer-close {
   position: absolute;
-  top: 22px;
-  right: 22px;
+  top: 28px;
+  right: 32px;
   z-index: 2;
 }
 
@@ -549,26 +549,28 @@
 
 .drawer-group-list {
   display: grid;
-  border-top: 1px solid var(--rule);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
 }
 
 .drawer-group-item {
   appearance: none;
-  border: 0;
-  border-bottom: 1px solid var(--rule);
-  background: transparent;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--surface) 64%, transparent);
   color: var(--ink);
   width: 100%;
-  padding: 14px 4px;
+  padding: 14px 16px;
   text-align: left;
   cursor: pointer;
   display: grid;
   gap: 6px;
-  transition: background 0.14s ease;
+  transition: background 0.14s ease, border-color 0.14s ease;
 }
 
 .drawer-group-item:hover {
   background: var(--row-hover);
+  border-color: var(--rule-strong);
 }
 
 .drawer-group-head {
@@ -600,5 +602,17 @@
 @media (max-width: 1024px) {
   .nearest-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 768px) {
+  #episodeDrawer .drawer-close {
+    top: 20px;
+    right: 20px;
+  }
+
+  .drawer-group-list {
+    grid-template-columns: 1fr;
+    gap: 8px;
   }
 }
