@@ -4,7 +4,7 @@
 
 **Atlante gastronomico delle sfide di Alessandro Borghese (2015–2026).**
 
-Atlante web interattivo delle puntate e dei ristoranti di **4 Ristoranti**, costruito con il design system editoriale **[Carta](https://github.com/AndreaCicca/carta)** (**Bricolage Grotesque**, **Newsreader**, **JetBrains Mono**), palette pastello, tema chiaro/scuro e sfumature atmosferiche dinamiche.
+Atlante web interattivo delle puntate e dei ristoranti di **4 Ristoranti**, costruito con il design system editoriale **[Carta](https://github.com/AndreaCicca/carta)** (**Google Sans Flex** e **Google Sans Code** in locale), palette pastello, tema chiaro/scuro e sfumature atmosferiche dinamiche.
 
 [![Design System: Carta](https://img.shields.io/badge/Design_System-Carta-F2A990?labelColor=171614)](https://github.com/AndreaCicca/carta)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
