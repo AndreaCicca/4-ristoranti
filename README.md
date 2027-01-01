@@ -1,6 +1,21 @@
+<div align="center">
+
 # 4 Ristoranti
 
-Atlante web interattivo delle puntate e dei ristoranti di **4 Ristoranti** (2015–2026), con estetica editoriale ispirata a `boxoffice` (**Bricolage Grotesque**, **Newsreader**, **JetBrains Mono**), tema chiaro/scuro e sfumature atmosferiche dinamiche.
+**Atlante gastronomico delle sfide di Alessandro Borghese (2015–2026).**
+
+Atlante web interattivo delle puntate e dei ristoranti di **4 Ristoranti**, costruito con il design system editoriale **[Carta](https://github.com/AndreaCicca/carta)** (**Bricolage Grotesque**, **Newsreader**, **JetBrains Mono**), palette pastello, tema chiaro/scuro e sfumature atmosferiche dinamiche.
+
+[![Design System: Carta](https://img.shields.io/badge/Design_System-Carta-F2A990?labelColor=171614)](https://github.com/AndreaCicca/carta)
+![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-6-646CFF?logo=vite&logoColor=white)
+![Leaflet](https://img.shields.io/badge/Leaflet-1.9-199900?logo=leaflet&logoColor=white)
+
+[Funzionalità](#funzionalità) · [Stack tecnico](#stack-tecnico) · [Avvio in locale](#avvio-in-locale) · [Geocoding](#framework-di-geocoding-scriptsgeocoding) · [Struttura](#struttura-del-repository)
+
+</div>
+
+---
 
 ## Funzionalità
 
@@ -12,18 +27,29 @@ Atlante web interattivo delle puntate e dei ristoranti di **4 Ristoranti** (2015
 
 ## Stack tecnico
 
-- TypeScript (strict)
-- Vite
-- Vanilla CSS (variable fonts & tema chiaro/scuro)
-- Leaflet (Esri Canvas basemaps, nessuna API key richiesta)
+- **[Carta](https://github.com/AndreaCicca/carta)** (`packages/carta`, Git submodule) — design system editoriale pastello, controller tema/drawer/toast e adapter CSS per Leaflet
+- **TypeScript** (`strict`)
+- **Vite 6**
+- **Leaflet** (Esri Canvas basemaps, nessuna API key richiesta)
 
 ## Avvio in locale
 
 ```bash
+git clone --recurse-submodules https://github.com/AndreaCicca/4-ristoranti.git
+cd 4-ristoranti
 npm install
-npm run dev      # sviluppo locale su http://localhost:5174
-npm run build    # typecheck + build statica in dist/
-npm run preview  # anteprima della build di produzione
+npm run dev        # sviluppo locale su http://localhost:5174
+npm run typecheck  # controllo dei tipi TypeScript (tsc --noEmit)
+npm run build      # typecheck + build statica in dist/
+npm run preview    # anteprima della build di produzione
+```
+
+Se hai già clonato il repository senza `--recurse-submodules`:
+
+```bash
+git submodule update --init --recursive
+# Per aggiornamenti successivi:
+git pull --recurse-submodules
 ```
 
 ## Framework di Geocoding (`scripts/geocoding/`)
@@ -46,7 +72,8 @@ Opzioni avanzate CLI: `node scripts/geocode-restaurants.ts --season=12`, `--only
 ## Struttura del repository
 
 - `index.html`: entry HTML, font e shell editoriale
-- `src/`: codice TypeScript, stili CSS e componenti (`mapView.ts`, `drawer.ts`, `episodes.ts`, `places.ts`, `geo.ts`, `concierge.ts`)
+- `packages/carta/`: Git submodule del design system **[Carta](https://github.com/AndreaCicca/carta)**
+- `src/`: codice TypeScript e componenti (`mapView.ts`, `drawer.ts`, `episodes.ts`, `places.ts`, `geo.ts`, `concierge.ts`); `src/styles/main.css` definisce solo gli stili specifici del progetto sopra Carta
 - `scripts/`: CLI e framework di geocoding (`geocode-restaurants.ts`, `geocoding/`)
 - `data/4ristoranti.json`: dataset episodi (attualmente 132 puntate, 12 stagioni, 528 ristoranti)
 - `data/places.json`: indirizzi e coordinate precise risolti dal framework di geocoding
