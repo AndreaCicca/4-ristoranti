@@ -1,3 +1,4 @@
+import { SlideOverDrawer, requireEl } from '@carta/index.ts';
 import type { Episode, LocationGroup } from '../types/episode.ts';
 import type { ResolvedPlace } from '../types/places.ts';
 import { escapeHtml, googleSearchUrl, isWinnerCompetitor } from '../lib/episodes.ts';
@@ -24,40 +25,27 @@ function precisionBadgeClass(place: ResolvedPlace | undefined): string {
 }
 
 export class EpisodeDrawer {
-  private backdrop: HTMLElement;
-  private drawer: HTMLElement;
+  private shell: SlideOverDrawer;
   private content: HTMLElement;
   private closeBtn: HTMLButtonElement;
   private callbacks: DrawerCallbacks;
-  private lastFocused: HTMLElement | null = null;
   private expandedCompetitorIndex: number | null = null;
   private currentEpisode: Episode | null = null;
   private currentBackGroup: LocationGroup | null = null;
 
   constructor(callbacks: DrawerCallbacks) {
     this.callbacks = callbacks;
-    this.backdrop = this.requireEl('drawerBackdrop');
-    this.drawer = this.requireEl('episodeDrawer');
-    this.content = this.requireEl('drawerContent');
-    this.closeBtn = this.requireEl('closeDrawerBtn') as HTMLButtonElement;
-
-    this.closeBtn.addEventListener('click', () => this.close());
-    this.backdrop.addEventListener('click', () => this.close());
-    window.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && !this.drawer.classList.contains('hidden')) {
-        this.close();
-      }
+    this.content = requireEl('drawerContent');
+    this.closeBtn = requireEl<HTMLButtonElement>('closeDrawerBtn');
+    this.shell = new SlideOverDrawer({
+      backdrop: requireEl('drawerBackdrop'),
+      drawer: requireEl('episodeDrawer'),
+      closeButton: this.closeBtn
     });
   }
 
-  private requireEl(id: string): HTMLElement {
-    const el = document.getElementById(id);
-    if (!el) throw new Error(`Elemento #${id} mancante nel DOM`);
-    return el;
-  }
-
   public isOpen(): boolean {
-    return !this.drawer.classList.contains('hidden');
+    return this.shell.isOpen();
   }
 
   public openGroup(group: LocationGroup): void {
@@ -327,24 +315,11 @@ export class EpisodeDrawer {
   }
 
   private show(): void {
-    if (this.drawer.classList.contains('hidden')) {
-      this.lastFocused =
-        document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    }
-    this.backdrop.classList.remove('hidden');
-    this.drawer.classList.remove('hidden');
-    this.drawer.scrollTop = 0;
-    document.body.classList.add('drawer-open');
+    this.shell.open();
     this.closeBtn.focus({ preventScroll: true });
   }
 
   public close(): void {
-    this.backdrop.classList.add('hidden');
-    this.drawer.classList.add('hidden');
-    document.body.classList.remove('drawer-open');
-    if (this.lastFocused) {
-      this.lastFocused.focus({ preventScroll: true });
-      this.lastFocused = null;
-    }
+    this.shell.close();
   }
 }

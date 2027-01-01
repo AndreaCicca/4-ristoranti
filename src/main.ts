@@ -1,4 +1,17 @@
+import '@carta/styles/index.css';
+import '@carta/styles/adapters/leaflet.css';
 import './styles/main.css';
+import {
+  PASTEL_ATMOSPHERES,
+  bindGlobalShortcut,
+  createAtmosphereController,
+  createThemeController,
+  createToastController,
+  downloadTextFile,
+  getInitialTheme,
+  renderBarList,
+  requireEl
+} from '@carta/index.ts';
 import type {
   ArchiveScope,
   ArchiveSort,
@@ -55,22 +68,18 @@ interface AppState {
   conciergeQuery: string;
 }
 
-const VIEW_WASHES: Record<ViewMode, [string, string, string]> = {
-  atlas: ['#d96b43', '#b58c38', '#4f7752'],
-  archive: ['#b58c38', '#52657a', '#b85332'],
-  nearest: ['#2f7d8f', '#4f7752', '#c89b4b'],
-  concierge: ['#c43723', '#3b5fa6', '#b58c38']
+const VIEW_WASHES: Record<ViewMode, readonly [string, string, string]> = {
+  atlas: PASTEL_ATMOSPHERES.atlas,
+  archive: PASTEL_ATMOSPHERES.archive,
+  nearest: PASTEL_ATMOSPHERES.proximity,
+  concierge: PASTEL_ATMOSPHERES.concierge
 };
 
 const ALL_SEASON_STATS = computeSeasonStats(EPISODES);
 
-function detectInitialTheme(): ThemeMode {
-  return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
-}
-
 const state: AppState = {
   view: 'atlas',
-  theme: detectInitialTheme(),
+  theme: getInitialTheme(),
   selectedSeason: null,
   mapMode: 'winners',
   mapScope: 'italy',
@@ -134,53 +143,32 @@ const drawer = new EpisodeDrawer({
   }
 });
 
-let toastTimer: number | null = null;
 let searchDebounceTimer: number | null = null;
 
-function requireEl(id: string): HTMLElement {
-  const el = document.getElementById(id);
-  if (!el) throw new Error(`Elemento #${id} mancante`);
-  return el;
-}
+const atmosphere = createAtmosphereController(PASTEL_ATMOSPHERES.atlas);
+const toast = createToastController(requireEl('toast'));
+const themeCtrl = createThemeController({
+  storageKey: '4r_theme',
+  toggleButton: requireEl<HTMLButtonElement>('themeToggleBtn'),
+  onChange: (theme) => {
+    state.theme = theme;
+    atlasMap.setTheme(theme);
+    nearestMap.setTheme(theme);
+  }
+});
 
 function showToast(message: string): void {
-  const toast = requireEl('toast');
-  toast.textContent = message;
-  toast.classList.remove('hidden');
-  if (toastTimer !== null) window.clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => {
-    toast.classList.add('hidden');
-  }, 2600);
+  toast.show(message);
 }
 
 function applyTheme(theme: ThemeMode, persist = true): void {
-  state.theme = theme;
-  document.documentElement.dataset.theme = theme;
-  if (persist) {
-    try {
-      window.localStorage.setItem('4r_theme', theme);
-    } catch {
-      // Ignore storage errors
-    }
-  }
-
-  const btn = requireEl('themeToggleBtn');
-  const label = btn.querySelector('.theme-toggle-label');
-  const isDark = theme === 'dark';
-  btn.setAttribute('aria-pressed', String(isDark));
-  btn.setAttribute('aria-label', isDark ? 'Attiva modalità chiara' : 'Attiva modalità scura');
-  if (label) label.textContent = isDark ? 'Chiaro' : 'Scuro';
-
-  atlasMap.setTheme(theme);
-  nearestMap.setTheme(theme);
+  themeCtrl.setTheme(theme, { persist });
 }
 
 function applyViewWashes(view: ViewMode): void {
   const [w1, w2, w3] = VIEW_WASHES[view];
-  const root = document.documentElement.style;
-  root.setProperty('--wash-1', w1);
-  root.setProperty('--wash-2', w2);
-  root.setProperty('--wash-3', w3);
+  atmosphere.setDefault([w1, w2, w3], { applyIfUnfocused: false });
+  atmosphere.setColors(w1, w2, w3, { focused: false });
 }
 
 function setView(view: ViewMode): void {
@@ -499,29 +487,23 @@ function renderAtlas(): void {
     )
     .join('');
 
-  // Bars: top cities (always computed on full dataset when on ALL, else active subset)
+  // Bars: top cities via Carta renderBarList
   const citySource = computeStats(episodes).topCities;
-  const maxCity = Math.max(...citySource.map((c) => c.count), 1);
-  const cityBars = requireEl('cityBars');
-  cityBars.innerHTML = citySource
-    .map((c) => {
-      const pct = Math.round((c.count / maxCity) * 100);
-      return `
-        <button type="button" class="bar-row" data-bar-city="${escapeHtml(c.key)}">
-          <span class="bar-row-label">${escapeHtml(c.label)}</span>
-          <span class="bar-track"><span class="bar-fill" style="width:${pct}%"></span></span>
-          <span class="bar-row-val">${c.count} ep.</span>
-        </button>
-      `;
-    })
-    .join('');
-
-  cityBars.querySelectorAll<HTMLButtonElement>('[data-bar-city]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const city = citySource.find((c) => c.key === btn.dataset.barCity);
-      if (city) drawer.openGroup(city.group);
-    });
-  });
+  renderBarList(
+    requireEl('cityBars'),
+    citySource.map((c) => ({
+      id: c.key,
+      label: c.label,
+      value: c.count,
+      displayValue: `${c.count} ep.`
+    })),
+    {
+      onSelect: (item) => {
+        const city = citySource.find((c) => c.key === item.id);
+        if (city) drawer.openGroup(city.group);
+      }
+    }
+  );
 }
 
 function getFilteredArchiveEpisodes(): Episode[] {
@@ -886,10 +868,7 @@ function bindEvents(): void {
     });
   });
 
-  // Theme toggle
-  requireEl('themeToggleBtn').addEventListener('click', () => {
-    applyTheme(state.theme === 'dark' ? 'light' : 'dark');
-  });
+  // Theme toggle is managed by Carta's createThemeController
 
   // Map mode (Vincitori / Tutti i ristoranti / Per località)
   document.querySelectorAll<HTMLButtonElement>('#mapModeGroup .seg-btn').forEach((btn) => {
@@ -981,13 +960,7 @@ function bindEvents(): void {
   requireEl('archiveExportCsvBtn').addEventListener('click', () => {
     const rows = getFilteredArchiveEpisodes();
     const csv = episodesToCsv(rows);
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `4-ristoranti-${rows.length}-puntate.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadTextFile(`4-ristoranti-${rows.length}-puntate.csv`, csv, 'text/csv;charset=utf-8;');
     showToast(`Esportate ${rows.length} puntate in CSV.`);
   });
 
@@ -1008,14 +981,15 @@ function bindEvents(): void {
   });
 
   // Global keyboard shortcut: "/" opens Archive search
-  window.addEventListener('keydown', (e) => {
-    if (e.key !== '/' || drawer.isOpen()) return;
-    const tag = (e.target as HTMLElement | null)?.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-    e.preventDefault();
-    setView('archive');
-    requestAnimationFrame(() => archInput.focus());
-  });
+  bindGlobalShortcut(
+    '/',
+    (e) => {
+      e.preventDefault();
+      setView('archive');
+      requestAnimationFrame(() => archInput.focus());
+    },
+    { guard: () => !drawer.isOpen() }
+  );
 
   window.addEventListener('hashchange', openDeepLinkFromHash);
 }
